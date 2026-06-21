@@ -1,63 +1,98 @@
-import Image from "next/image";
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Calendar from "./components/Calendar";
+import JournalEditor from "./components/JournalEditor";
+
+type JournalEntry = {
+  title: string;
+  content: string;
+};
+
+function dateKey(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function loadEntries(): Record<string, JournalEntry> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem("journal-entries");
+    return raw ? (JSON.parse(raw) as Record<string, JournalEntry>) : {};
+  } catch {
+    return {};
+  }
+}
 
 export default function Home() {
+  const today = new Date();
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [viewMonth, setViewMonth] = useState(
+    () => new Date(today.getFullYear(), today.getMonth(), 1),
+  );
+  const [entries, setEntries] = useState<Record<string, JournalEntry>>({});
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setEntries(loadEntries());
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorage.setItem("journal-entries", JSON.stringify(entries));
+  }, [entries, hydrated]);
+
+  const key = dateKey(selectedDate);
+  const currentEntry = entries[key] ?? { title: "", content: "" };
+
+  const updateEntry = useCallback(
+    (field: keyof JournalEntry, value: string) => {
+      setEntries((prev) => ({
+        ...prev,
+        [key]: {
+          title: field === "title" ? value : (prev[key]?.title ?? ""),
+          content: field === "content" ? value : (prev[key]?.content ?? ""),
+        },
+      }));
+    },
+    [key],
+  );
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="min-h-screen bg-[#f4f0e8] text-stone-900">
+      <header className="border-b border-stone-200/80 bg-[#faf7f2]/90 px-6 py-5 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-6xl items-center justify-between">
+          <div>
+            <h1 className="font-serif text-2xl tracking-tight text-stone-900">
+              Journal
+            </h1>
+            <p className="mt-0.5 text-sm text-stone-500">
+              Pick a day, write your thoughts
+            </p>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+      </header>
+
+      <main className="mx-auto max-w-6xl p-6">
+        <div className="grid min-h-[calc(100vh-8.5rem)] grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
+          <aside className="rounded-2xl border border-stone-200/80 bg-[#faf7f2] p-5 shadow-sm">
+            <Calendar
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+              viewMonth={viewMonth}
+              onViewMonthChange={setViewMonth}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          </aside>
+
+          <section className="rounded-2xl border border-stone-200/80 bg-[#fffdf9] p-6 shadow-sm md:p-8">
+            <JournalEditor
+              selectedDate={selectedDate}
+              title={currentEntry.title}
+              content={currentEntry.content}
+              onTitleChange={(value) => updateEntry("title", value)}
+              onContentChange={(value) => updateEntry("content", value)}
+            />
+          </section>
         </div>
       </main>
     </div>
