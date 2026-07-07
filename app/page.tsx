@@ -1,27 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Calendar from "./components/Calendar";
 import JournalEditor from "./components/JournalEditor";
+import AuthHeader from "./components/AuthHeader";
+import { dateKey } from "@/lib/date";
 
 type JournalEntry = {
   title: string;
   content: string;
 };
 
-function dateKey(date: Date) {
-  return date.toISOString().slice(0, 10);
-}
-
-function loadEntries(): Record<string, JournalEntry> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = localStorage.getItem("journal-entries");
-    return raw ? (JSON.parse(raw) as Record<string, JournalEntry>) : {};
-  } catch {
-    return {};
-  }
-}
+type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 export default function Home() {
   const today = new Date();
@@ -30,33 +20,94 @@ export default function Home() {
     () => new Date(today.getFullYear(), today.getMonth(), 1),
   );
   const [entries, setEntries] = useState<Record<string, JournalEntry>>({});
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    setEntries(loadEntries());
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    localStorage.setItem("journal-entries", JSON.stringify(entries));
-  }, [entries, hydrated]);
+  const [entryDates, setEntryDates] = useState<string[]>([]);
+  const [loadingMonth, setLoadingMonth] = useState(true);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const key = dateKey(selectedDate);
   const currentEntry = entries[key] ?? { title: "", content: "" };
 
+  const loadMonth = useCallback(async (monthDate: Date) => {
+    setLoadingMonth(true);
+    try {
+      const year = monthDate.getFullYear();
+      const month = monthDate.getMonth() + 1;
+      const response = await fetch(`/api/entries?year=${year}&month=${month}`);
+
+      if (!response.ok) throw new Error("Failed to load entries");
+
+      const data = (await response.json()) as {
+        dates: string[];
+        entries: Record<string, JournalEntry>;
+      };
+
+      setEntryDates(data.dates);
+      setEntries((prev) => ({ ...prev, ...data.entries }));
+    } catch {
+      setSaveStatus("error");
+    } finally {
+      setLoadingMonth(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMonth(viewMonth);
+  }, [viewMonth, loadMonth]);
+
+  const persistEntry = useCallback(
+    async (date: string, entry: JournalEntry) => {
+      setSaveStatus("saving");
+
+      try {
+        const response = await fetch(`/api/entries/${date}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(entry),
+        });
+
+        if (!response.ok) throw new Error("Failed to save entry");
+
+        const hasContent = entry.title.trim() || entry.content.trim();
+        setEntryDates((prev) => {
+          if (hasContent) {
+            return prev.includes(date) ? prev : [...prev, date];
+          }
+          return prev.filter((item) => item !== date);
+        });
+        setSaveStatus("saved");
+      } catch {
+        setSaveStatus("error");
+      }
+    },
+    [],
+  );
+
   const updateEntry = useCallback(
     (field: keyof JournalEntry, value: string) => {
-      setEntries((prev) => ({
-        ...prev,
-        [key]: {
-          title: field === "title" ? value : (prev[key]?.title ?? ""),
-          content: field === "content" ? value : (prev[key]?.content ?? ""),
-        },
-      }));
+      setEntries((prev) => {
+        const existing = prev[key] ?? { title: "", content: "" };
+        const nextEntry = {
+          title: field === "title" ? value : existing.title,
+          content: field === "content" ? value : existing.content,
+        };
+
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = setTimeout(() => {
+          persistEntry(key, nextEntry);
+        }, 500);
+
+        return { ...prev, [key]: nextEntry };
+      });
     },
-    [key],
+    [key, persistEntry],
   );
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
 
   return (
     <div className="min-h-screen bg-[#f4f0e8] text-stone-900">
@@ -70,6 +121,7 @@ export default function Home() {
               Pick a day, write your thoughts
             </p>
           </div>
+          <AuthHeader />
         </div>
       </header>
 
@@ -81,6 +133,8 @@ export default function Home() {
               onSelectDate={setSelectedDate}
               viewMonth={viewMonth}
               onViewMonthChange={setViewMonth}
+              entryDates={entryDates}
+              loading={loadingMonth}
             />
           </aside>
 
@@ -91,6 +145,7 @@ export default function Home() {
               content={currentEntry.content}
               onTitleChange={(value) => updateEntry("title", value)}
               onContentChange={(value) => updateEntry("content", value)}
+              saveStatus={saveStatus}
             />
           </section>
         </div>

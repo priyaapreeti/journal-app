@@ -18,11 +18,20 @@ function getFirstDayOfMonth(year: number, month: number) {
   return new Date(year, month, 1).getDay();
 }
 
+function localDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 type CalendarProps = {
   selectedDate: Date;
   onSelectDate: (date: Date) => void;
   viewMonth: Date;
   onViewMonthChange: (date: Date) => void;
+  entryDates: string[];
+  loading?: boolean;
 };
 
 export default function Calendar({
@@ -30,10 +39,13 @@ export default function Calendar({
   onSelectDate,
   viewMonth,
   onViewMonthChange,
+  entryDates,
+  loading = false,
 }: CalendarProps) {
   const year = viewMonth.getFullYear();
   const month = viewMonth.getMonth();
   const today = new Date();
+  const entryDateSet = new Set(entryDates);
 
   const daysInMonth = getDaysInMonth(year, month);
   const firstDay = getFirstDayOfMonth(year, month);
@@ -84,7 +96,7 @@ export default function Calendar({
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 text-center">
+      <div className={`grid grid-cols-7 gap-1 text-center ${loading ? "opacity-60" : ""}`}>
         {WEEKDAYS.map((day) => (
           <div
             key={day}
@@ -100,8 +112,10 @@ export default function Calendar({
           }
 
           const cellDate = new Date(year, month, day);
+          const cellKey = localDateKey(cellDate);
           const isSelected = isSameDay(cellDate, selectedDate);
           const isToday = isSameDay(cellDate, today);
+          const hasEntry = entryDateSet.has(cellKey);
 
           return (
             <button
@@ -109,15 +123,20 @@ export default function Calendar({
               type="button"
               onClick={() => onSelectDate(cellDate)}
               className={[
-                "flex h-9 w-full items-center justify-center rounded-lg text-sm transition",
+                "relative flex h-9 w-full items-center justify-center rounded-lg text-sm transition",
                 isSelected
                   ? "bg-amber-700 font-medium text-white shadow-sm"
                   : isToday
                     ? "bg-amber-50 font-medium text-amber-900 ring-1 ring-amber-200"
-                    : "text-stone-700 hover:bg-stone-100",
+                    : hasEntry
+                      ? "bg-amber-100/80 font-medium text-amber-950 ring-1 ring-amber-200/70"
+                      : "text-stone-700 hover:bg-stone-100",
               ].join(" ")}
             >
               {day}
+              {hasEntry && !isSelected && (
+                <span className="absolute bottom-1 h-1 w-1 rounded-full bg-amber-600" />
+              )}
             </button>
           );
         })}

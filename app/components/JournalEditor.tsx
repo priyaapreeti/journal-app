@@ -1,11 +1,14 @@
 "use client";
 
+type SaveStatus = "idle" | "saving" | "saved" | "error";
+
 type JournalEditorProps = {
   selectedDate: Date;
   title: string;
   content: string;
   onTitleChange: (value: string) => void;
   onContentChange: (value: string) => void;
+  saveStatus: SaveStatus;
 };
 
 function formatDateLabel(date: Date) {
@@ -17,14 +20,29 @@ function formatDateLabel(date: Date) {
   });
 }
 
+function saveStatusLabel(status: SaveStatus) {
+  switch (status) {
+    case "saving":
+      return "Saving...";
+    case "saved":
+      return "Saved";
+    case "error":
+      return "Save failed";
+    default:
+      return "";
+  }
+}
+
 export default function JournalEditor({
   selectedDate,
   title,
   content,
   onTitleChange,
   onContentChange,
+  saveStatus,
 }: JournalEditorProps) {
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
+  const statusLabel = saveStatusLabel(saveStatus);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -52,7 +70,11 @@ export default function JournalEditor({
 
       <div className="mt-4 flex items-center justify-between border-t border-stone-200/80 pt-4 text-xs text-stone-400">
         <span>{wordCount} {wordCount === 1 ? "word" : "words"}</span>
-        <span>Saved locally</span>
+        {statusLabel && (
+          <span className={saveStatus === "error" ? "text-red-500" : ""}>
+            {statusLabel}
+          </span>
+        )}
       </div>
     </div>
   );
